@@ -26,10 +26,12 @@ client.interceptors.request.use(
 client.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
       // Token expired or invalid
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      localStorage.removeItem('user_context');
+      window.dispatchEvent(new Event('auth:unauthorized'));
       if (window.location.pathname !== '/login' && window.location.pathname !== '/') {
         window.location.href = '/login'; // Redirect to login page
       }

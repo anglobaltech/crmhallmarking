@@ -63,7 +63,7 @@ export default function Intake({ setPage }) {
     const art = articles[index];
     
     // Check if type is in standard list, if not it's "Other"
-    const standardTypes = ['Ring', 'Necklace', 'Bangle', 'Earrings', 'Bracelet', 'Pendant', 'Chain', 'Anklet'];
+    const standardTypes = ['Ring', 'Necklace', 'Bangle', 'Earring', 'Bracelet', 'Pendant', 'Chain', 'Anklet'];
     if (standardTypes.includes(art.type)) {
       setArticleType(art.type);
       setOtherArticleType('');
@@ -256,7 +256,7 @@ export default function Intake({ setPage }) {
             <select value={articleType} onChange={e => setArticleType(e.target.value)}>
               <option value="">Select Type</option>
               <option>Ring</option><option>Necklace</option>
-              <option>Bangle</option><option>Earrings</option><option>Bracelet</option>
+              <option>Bangle</option><option>Earring</option><option>Bracelet</option>
               <option>Pendant</option><option>Chain</option><option>Anklet</option><option>Other</option>
             </select>
           </div>

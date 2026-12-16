@@ -10,27 +10,61 @@ export default function CreateInvoice({ onBack }) {
   const [customerId, setCustomerId] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerGstin, setCustomerGstin] = useState('');
   const [billingAddress, setBillingAddress] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toLocaleDateString('en-CA'));
+  const [receiptNumber, setReceiptNumber] = useState('');
+  const [receiptDate, setReceiptDate] = useState('');
   const [stateOfSupply, setStateOfSupply] = useState('Delhi');
+
+  // Hallmarking & Centre Optional Meta
+  const [bisLogoPosition, setBisLogoPosition] = useState('left');
+  const [sacCode, setSacCode] = useState('');
+  const [bankAccountNo, setBankAccountNo] = useState('');
+  const [bankIfsc, setBankIfsc] = useState('');
+
+  // Weight & Assay Summary (optional)
+  const [weightReceived, setWeightReceived] = useState('');
+  const [weightDelivered, setWeightDelivered] = useState('');
+  const [weightResidue, setWeightResidue] = useState('');
+  const [weightWastage, setWeightWastage] = useState('');
+  const [weightReturned, setWeightReturned] = useState('');
 
   // Items state
   const [items, setItems] = useState([
-    { id: 1, item_name: '', quantity: 1, unit: 'NONE', price_per_unit: 0, is_tax_inclusive: false, discount_pct: 0, discount_amt: 0, tax_rate: 'GST@18%', tax_amt: 0, amount: 0 }
+    {
+      id: 1,
+      item_name: '',
+      declared_purity: '',
+      calculated_purity: '',
+      qty_received: '',
+      qty_melted: '',
+      qty_rejected: '',
+      quantity: 1,
+      price_per_unit: '',
+      is_tax_inclusive: false,
+      discount_pct: '',
+      discount_amt: '',
+      amount: 0
+    }
   ]);
 
   const [paymentStatus, setPaymentStatus] = useState('Paid');
   const [amountPaid, setAmountPaid] = useState('');
+  const [sgstPct, setSgstPct] = useState('');
+  const [cgstPct, setCgstPct] = useState('');
+  const [igstPct, setIgstPct] = useState('');
+  const [incidentalCharges, setIncidentalCharges] = useState('');
   
   // Additional Features state
   const [imageUrl, setImageUrl] = useState('');
   const [description, setDescription] = useState('');
   
   // Totals state
-  const [roundOff, setRoundOff] = useState(0);
-  const [totals, setTotals] = useState({ subtotal: 0, total_discount: 0, total_tax: 0, grand_total: 0 });
+  const [roundOff, setRoundOff] = useState('');
+  const [totals, setTotals] = useState({ subtotal: 0, total_discount: 0, total_tax: 0, sgst: 0, cgst: 0, igst: 0, grand_total: 0 });
 
   useEffect(() => {
     // Generate an invoice number
@@ -42,55 +76,44 @@ export default function CreateInvoice({ onBack }) {
       .catch(err => console.error('Failed to fetch customers', err));
   }, []);
 
-  // Recalculate totals whenever items or roundOff changes
+  // Recalculate totals whenever items, roundOff, GST percentages, or incidentalCharges changes
   useEffect(() => {
     let sub = 0;
     let disc = 0;
-    let tax = 0;
     
-    const calculatedItems = items.map(item => {
-      // Calculate row amount
-      const baseTotal = item.quantity * item.price_per_unit;
+    items.forEach(item => {
+      const qty = parseFloat(item.quantity) || 0;
+      const price = parseFloat(item.price_per_unit) || 0;
+      const baseTotal = qty * price;
       
-      // Discount
       let rowDiscAmt = parseFloat(item.discount_amt) || 0;
       if (parseFloat(item.discount_pct) > 0) {
         rowDiscAmt = baseTotal * (parseFloat(item.discount_pct) / 100);
       }
       
-      const afterDiscount = baseTotal - rowDiscAmt;
-      
-      // Tax
-      let rowTaxAmt = 0;
-      if (item.tax_rate === 'GST@18%') {
-        rowTaxAmt = afterDiscount * 0.18;
-      } else if (item.tax_rate === 'GST@3%') {
-        rowTaxAmt = afterDiscount * 0.03;
-      }
-      
-      const finalAmount = afterDiscount + rowTaxAmt;
-      
       sub += baseTotal;
       disc += rowDiscAmt;
-      tax += rowTaxAmt;
-      
-      return { ...item, discount_amt: rowDiscAmt, tax_amt: rowTaxAmt, amount: finalAmount };
     });
     
-    // Avoid infinite loop by not calling setItems here, we just use calculated items for totals
-    // Wait, if we want the row amount to display, we need to update items. 
-    // To avoid loop, we calculate totals only.
-    
-    const rawTotal = sub - disc + tax;
+    const taxable = Math.max(0, sub - disc);
+    const sgst = taxable * ((parseFloat(sgstPct) || 0) / 100);
+    const cgst = taxable * ((parseFloat(cgstPct) || 0) / 100);
+    const igst = taxable * ((parseFloat(igstPct) || 0) / 100);
+    const effectiveTax = sgst + cgst + igst;
+    const inc = parseFloat(incidentalCharges || 0);
+    const rawTotal = taxable + effectiveTax + inc;
     const grand = rawTotal + parseFloat(roundOff || 0);
     
     setTotals({
       subtotal: sub,
       total_discount: disc,
-      total_tax: tax,
+      total_tax: effectiveTax,
+      sgst,
+      cgst,
+      igst,
       grand_total: grand
     });
-  }, [items, roundOff]);
+  }, [items, roundOff, sgstPct, cgstPct, igstPct, incidentalCharges]);
 
   const handleItemChange = (index, field, value) => {
     const newItems = [...items];
@@ -107,27 +130,20 @@ export default function CreateInvoice({ onBack }) {
       rowDiscAmt = baseTotal * (parseFloat(value) / 100);
       item.discount_amt = rowDiscAmt.toFixed(2);
     } else if (field === 'discount_amt') {
-      item.discount_pct = 0;
+      item.discount_pct = '';
     }
     
-    const afterDiscount = baseTotal - rowDiscAmt;
-    
-    let rowTaxAmt = 0;
-    if (item.tax_rate === 'GST@18%') {
-      rowTaxAmt = afterDiscount * 0.18;
-    } else if (item.tax_rate === 'GST@3%') {
-      rowTaxAmt = afterDiscount * 0.03;
-    }
-    item.tax_amt = rowTaxAmt;
-    item.amount = afterDiscount + rowTaxAmt;
+    item.amount = baseTotal - rowDiscAmt;
     
     setItems(newItems);
   };
 
   const addRow = () => {
     setItems([...items, { 
-      id: Date.now(), item_name: '', quantity: 1, unit: 'NONE', price_per_unit: 0, 
-      is_tax_inclusive: false, discount_pct: 0, discount_amt: 0, tax_rate: 'GST@18%', tax_amt: 0, amount: 0 
+      id: Date.now(), item_name: '', declared_purity: '', calculated_purity: '',
+      qty_received: '', qty_melted: '', qty_rejected: '',
+      quantity: 1, price_per_unit: '', 
+      is_tax_inclusive: false, discount_pct: '', discount_amt: '', amount: 0 
     }]);
   };
 
@@ -161,6 +177,18 @@ export default function CreateInvoice({ onBack }) {
       alert("Please enter customer name");
       return;
     }
+    if (customerGstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(customerGstin)) {
+      alert("Please enter a valid 15-character GSTIN (e.g. 08AIDPS3807N1ZT)");
+      return;
+    }
+    if (bankAccountNo && !/^\d{9,18}$/.test(bankAccountNo)) {
+      alert("Please enter a valid Bank Account Number (9 to 18 digits)");
+      return;
+    }
+    if (bankIfsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bankIfsc)) {
+      alert("Please enter a valid 11-character IFSC Code (e.g. ICIC0006883)");
+      return;
+    }
     if (items.some(i => !i.item_name)) {
       alert("Please enter item names for all rows");
       return;
@@ -171,24 +199,53 @@ export default function CreateInvoice({ onBack }) {
       const payload = {
         invoice_number: invoiceNumber,
         invoice_date: invoiceDate,
+        receipt_number: receiptNumber || null,
+        receipt_date: receiptDate || null,
         sale_type: saleType,
         customer_id: customerId,
         customer_name: customerName,
         customer_phone: customerPhone,
+        customer_gstin: customerGstin || null,
         billing_address: billingAddress,
         shipping_address: shippingAddress,
         state_of_supply: stateOfSupply,
         subtotal: totals.subtotal,
         total_discount: totals.total_discount,
         total_tax: totals.total_tax,
-        round_off: roundOff,
+        gst_type: (parseFloat(igstPct) || 0) > 0 && !(parseFloat(sgstPct) || 0) && !(parseFloat(cgstPct) || 0)
+          ? 'IGST'
+          : ((parseFloat(sgstPct) || 0) > 0 || (parseFloat(cgstPct) || 0) > 0 ? 'SGST_CGST' : 'NONE'),
+        sgst: totals.sgst,
+        cgst: totals.cgst,
+        igst: totals.igst,
+        sgst_pct: parseFloat(sgstPct) || 0,
+        cgst_pct: parseFloat(cgstPct) || 0,
+        igst_pct: parseFloat(igstPct) || 0,
+        incidental_charges: parseFloat(incidentalCharges) || 0,
+        round_off: parseFloat(roundOff) || 0,
         grand_total: totals.grand_total,
         status: paymentStatus, // Use explicit user selection instead of inferring from saleType
         image_url: imageUrl,
         description: description,
         linked_payment: 'Cash', // default since removed
         payment_amount: parseFloat(amountPaid) || 0,
-        items: items
+        weight_received: weightReceived || null,
+        weight_delivered: weightDelivered || null,
+        weight_residue: weightResidue || null,
+        weight_wastage: weightWastage || null,
+        weight_returned: weightReturned || null,
+        bank_account_no: bankAccountNo || null,
+        bank_ifsc: bankIfsc || null,
+        sac_code: sacCode || null,
+        bis_logo_position: bisLogoPosition,
+        items: items.map(i => ({
+          ...i,
+          quantity: parseFloat(i.quantity) || 0,
+          price_per_unit: parseFloat(i.price_per_unit) || 0,
+          discount_pct: parseFloat(i.discount_pct) || 0,
+          discount_amt: parseFloat(i.discount_amt) || 0,
+          amount: parseFloat(i.amount) || 0
+        }))
       };
 
       await client.post('/billing/invoices', payload);
@@ -237,25 +294,39 @@ export default function CreateInvoice({ onBack }) {
             >Paid</div>
           </div>
         </div>
+
+        {/* BIS Logo Placement Option */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '12px', color: '#555', fontWeight: 600 }}>BIS Logo:</span>
+          <select
+            value={bisLogoPosition}
+            onChange={e => setBisLogoPosition(e.target.value)}
+            style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid var(--border)', fontSize: '12px', background: '#fff' }}
+          >
+            <option value="left">Top-Left</option>
+            <option value="right">Top-Right</option>
+            <option value="none">Do Not Show</option>
+          </select>
+        </div>
       </div>
 
       <div style={{ padding: '20px' }}>
         {/* Customer & Invoice Details Top */}
-        <div style={{ display: 'flex', gap: '40px', marginBottom: '30px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '28px', marginBottom: '24px' }}>
           {/* Left Side: Customer */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', gap: '16px' }}>
-              <div className="form-group" style={{ flex: 1 }}>
-                <label style={{ color: 'var(--red)' }}>Customer *</label>
+          <div style={{ flex: '1 1 380px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
+              <div className="form-group" style={{ flex: '1 1 180px' }}>
+                <label style={{ color: 'var(--red)' }}>Customer / M/S *</label>
                 <input 
                   type="text" 
-                  placeholder="Enter customer name..." 
+                  placeholder="Enter party / customer name..." 
                   value={customerName} 
                   onChange={e => setCustomerName(e.target.value)} 
                   style={{ width: '100%' }}
                 />
               </div>
-              <div className="form-group" style={{ flex: 1 }}>
+              <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Phone No.</label>
                 <div style={{ display: 'flex' }}>
                   <span style={{ padding: '8px 12px', background: '#F8F9FA', border: '1px solid var(--border)', borderRight: 'none', borderRadius: '4px 0 0 4px', color: '#666', height: '40px', display: 'flex', alignItems: 'center' }}>+91</span>
@@ -268,29 +339,48 @@ export default function CreateInvoice({ onBack }) {
                   />
                 </div>
               </div>
+              <div className="form-group" style={{ flex: '1 1 160px' }}>
+                <label>Party GSTIN (Optional)</label>
+                <input 
+                  type="text" 
+                  maxLength={15}
+                  placeholder="15-char GSTIN (e.g. 08AIDPS3807N1ZT)" 
+                  value={customerGstin} 
+                  onChange={e => setCustomerGstin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15))} 
+                  style={{ width: '100%' }}
+                />
+              </div>
             </div>
             
-            <div style={{ display: 'flex', gap: '16px' }}>
-              <div className="form-group" style={{ flex: 1 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
+              <div className="form-group" style={{ flex: '1 1 200px' }}>
                 <label>Billing Address</label>
-                <textarea rows="2" value={billingAddress} onChange={e => setBillingAddress(e.target.value)}></textarea>
+                <textarea rows="2" value={billingAddress} onChange={e => setBillingAddress(e.target.value)} placeholder="Will wrap cleanly on half page width..."></textarea>
               </div>
-              <div className="form-group" style={{ flex: 1 }}>
+              <div className="form-group" style={{ flex: '1 1 200px' }}>
                 <label>Shipping Address</label>
                 <textarea rows="2" value={shippingAddress} onChange={e => setShippingAddress(e.target.value)}></textarea>
               </div>
             </div>
           </div>
 
-          {/* Right Side: Invoice Meta */}
-          <div style={{ width: '300px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {/* Right Side: Invoice & Receipt Meta */}
+          <div style={{ flex: '0 1 320px', minWidth: '280px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <label style={{ color: '#666', fontWeight: 500 }}>Invoice Number</label>
-              <input type="text" value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} style={{ width: '140px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right' }} />
+              <input type="text" value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} style={{ width: '150px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right' }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <label style={{ color: '#666', fontWeight: 500 }}>Invoice Date</label>
-              <input type="date" value={invoiceDate} onChange={e => setInvoiceDate(e.target.value)} style={{ width: '140px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right' }} />
+              <input type="date" value={invoiceDate} onChange={e => setInvoiceDate(e.target.value)} style={{ width: '150px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label style={{ color: '#666', fontWeight: 500 }}>Receipt No. (Opt)</label>
+              <input type="text" value={receiptNumber} onChange={e => setReceiptNumber(e.target.value)} placeholder="e.g. 29068173" style={{ width: '150px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right' }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <label style={{ color: '#666', fontWeight: 500 }}>Receipt Date (Opt)</label>
+              <input type="date" value={receiptDate} onChange={e => setReceiptDate(e.target.value)} style={{ width: '150px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right' }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <label style={{ color: '#666', fontWeight: 500 }}>State of supply</label>
@@ -299,7 +389,7 @@ export default function CreateInvoice({ onBack }) {
                 value={stateOfSupply} 
                 onChange={e => setStateOfSupply(e.target.value)} 
                 placeholder="Select or Type..."
-                style={{ width: '140px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right', outline: 'none' }} 
+                style={{ width: '150px', background: '#F8F9FA', border: 'none', borderBottom: '1px solid var(--border)', borderRadius: 0, textAlign: 'right', outline: 'none' }} 
               />
               <datalist id="states-list">
                 <option value="Andhra Pradesh" />
@@ -343,19 +433,38 @@ export default function CreateInvoice({ onBack }) {
           </div>
         </div>
 
+        {/* Optional Centre Bank / SAC Meta */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', marginBottom: '20px', padding: '12px 16px', background: '#F8F9FA', borderRadius: '8px', border: '1px solid var(--border)' }}>
+          <div className="form-group" style={{ flex: '1 1 160px', marginBottom: 0 }}>
+            <label style={{ fontSize: '12px' }}>SAC Code (Optional)</label>
+            <input type="text" placeholder="e.g. 998346" value={sacCode} onChange={e => setSacCode(e.target.value)} style={{ width: '100%' }} />
+          </div>
+          <div className="form-group" style={{ flex: '1 1 200px', marginBottom: 0 }}>
+            <label style={{ fontSize: '12px' }}>Bank Account No. (Optional)</label>
+            <input type="text" maxLength={18} inputMode="numeric" placeholder="9-18 digits (e.g. 688305500538)" value={bankAccountNo} onChange={e => setBankAccountNo(e.target.value.replace(/\D/g, '').slice(0, 18))} style={{ width: '100%' }} />
+          </div>
+          <div className="form-group" style={{ flex: '1 1 160px', marginBottom: 0 }}>
+            <label style={{ fontSize: '12px' }}>IFSC Code (Optional)</label>
+            <input type="text" maxLength={11} placeholder="11-char IFSC (e.g. ICIC0006883)" value={bankIfsc} onChange={e => setBankIfsc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))} style={{ width: '100%' }} />
+          </div>
+        </div>
+
         {/* Dynamic Table */}
         <div style={{ overflowX: 'auto', marginBottom: '20px', border: '1px solid var(--border)', borderRadius: '6px' }}>
-          <table style={{ minWidth: '1200px', margin: 0 }}>
+          <table style={{ minWidth: '1050px', margin: 0 }}>
             <thead>
-              <tr style={{ background: '#F1F3F5' }}>
-                <th style={{ width: '40px', textAlign: 'center' }}>#</th>
-                <th style={{ width: '300px' }}>ITEM</th>
-                <th style={{ width: '100px' }}>QTY</th>
-                <th style={{ width: '100px' }}>UNIT</th>
-                <th style={{ width: '150px' }}>PRICE/UNIT<br/><small style={{fontWeight: 'normal', color:'#888'}}>Without Tax</small></th>
-                <th style={{ width: '200px', textAlign: 'center' }}>DISCOUNT<br/><span style={{display: 'flex', justifyContent: 'space-between', fontWeight: 'normal', color:'#888', fontSize: '10px'}}><span style={{flex:1}}>%</span><span style={{flex:1}}>AMOUNT</span></span></th>
-                <th style={{ width: '200px', textAlign: 'center' }}>TAX<br/><span style={{display: 'flex', justifyContent: 'space-between', fontWeight: 'normal', color:'#888', fontSize: '10px'}}><span style={{flex:1}}></span><span style={{flex:1}}>AMOUNT</span></span></th>
-                <th style={{ width: '100px', textAlign: 'right' }}>AMOUNT</th>
+              <tr style={{ background: '#F1F3F5', fontSize: '11px' }}>
+                <th style={{ width: '44px', textAlign: 'center' }}>#</th>
+                <th style={{ width: '220px' }}>DESCRIPTION (ITEM)</th>
+                <th style={{ width: '120px' }}>DECLARED PURITY<br/><small style={{fontWeight: 'normal', color:'#888'}}>H/M Purity</small></th>
+                <th style={{ width: '120px' }}>CALC. PURITY<br/><small style={{fontWeight: 'normal', color:'#888'}}>Optional</small></th>
+                <th style={{ width: '90px' }}>QTY. REC</th>
+                <th style={{ width: '90px' }}>QTY. MELTED</th>
+                <th style={{ width: '90px' }}>QTY. REJECT</th>
+                <th style={{ width: '85px' }}>BILL QTY</th>
+                <th style={{ width: '110px' }}>RATE</th>
+                <th style={{ width: '145px', textAlign: 'center' }}>DISCOUNT<br/><span style={{display: 'flex', justifyContent: 'space-between', fontWeight: 'normal', color:'#888', fontSize: '10px'}}><span style={{flex:1}}>%</span><span style={{flex:1}}>AMT</span></span></th>
+                <th style={{ width: '105px', textAlign: 'right' }}>AMOUNT</th>
               </tr>
             </thead>
             <tbody>
@@ -368,17 +477,25 @@ export default function CreateInvoice({ onBack }) {
                     </div>
                   </td>
                   <td style={{ padding: '4px' }}>
-                    <input type="text" value={item.item_name} onChange={e => handleItemChange(idx, 'item_name', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="Enter item name..." />
+                    <input type="text" value={item.item_name} onChange={e => handleItemChange(idx, 'item_name', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="e.g. MIX ORNAMENTS" />
+                  </td>
+                  <td style={{ padding: '4px' }}>
+                    <input type="text" value={item.declared_purity} onChange={e => handleItemChange(idx, 'declared_purity', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="e.g. 18K750" />
+                  </td>
+                  <td style={{ padding: '4px' }}>
+                    <input type="text" value={item.calculated_purity} onChange={e => handleItemChange(idx, 'calculated_purity', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="e.g. 750.2" />
+                  </td>
+                  <td style={{ padding: '4px' }}>
+                    <input type="number" value={item.qty_received} onChange={e => handleItemChange(idx, 'qty_received', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="0" />
+                  </td>
+                  <td style={{ padding: '4px' }}>
+                    <input type="number" value={item.qty_melted} onChange={e => handleItemChange(idx, 'qty_melted', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="0" />
+                  </td>
+                  <td style={{ padding: '4px' }}>
+                    <input type="number" value={item.qty_rejected} onChange={e => handleItemChange(idx, 'qty_rejected', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="0" />
                   </td>
                   <td style={{ padding: '4px' }}>
                     <input type="number" value={item.quantity} onChange={e => handleItemChange(idx, 'quantity', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="0" />
-                  </td>
-                  <td style={{ padding: '4px' }}>
-                    <select value={item.unit} onChange={e => handleItemChange(idx, 'unit', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }}>
-                      <option value="NONE">NONE</option>
-                      <option value="PCS">PCS</option>
-                      <option value="GM">GM</option>
-                    </select>
                   </td>
                   <td style={{ padding: '4px' }}>
                     <input type="number" value={item.price_per_unit} onChange={e => handleItemChange(idx, 'price_per_unit', e.target.value)} style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', width: '100%' }} placeholder="0" />
@@ -389,16 +506,6 @@ export default function CreateInvoice({ onBack }) {
                       <input type="number" value={item.discount_amt} onChange={e => handleItemChange(idx, 'discount_amt', e.target.value)} style={{ width: '50%', border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff' }} placeholder="0" />
                     </div>
                   </td>
-                  <td style={{ padding: '4px' }}>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                      <select value={item.tax_rate} onChange={e => handleItemChange(idx, 'tax_rate', e.target.value)} style={{ width: '60%', border: '1px solid var(--border)', borderRadius: '4px', padding: '6px 8px', background: '#fff', fontSize: '11px' }}>
-                        <option value="NONE">Select</option>
-                        <option value="GST@18%">GST@18%</option>
-                        <option value="GST@3%">GST@3%</option>
-                      </select>
-                      <input type="text" readOnly value={item.tax_amt ? item.tax_amt.toFixed(2) : '0'} style={{ width: '40%', border: 'none', background: 'transparent', textAlign: 'right', fontSize: '12px' }} />
-                    </div>
-                  </td>
                   <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }}>
                     {item.amount ? item.amount.toFixed(2) : '0.00'}
                   </td>
@@ -406,18 +513,47 @@ export default function CreateInvoice({ onBack }) {
               ))}
             </tbody>
           </table>
-          <div style={{ padding: '8px 12px', background: '#fff', borderTop: '1px solid var(--border)' }}>
+          <div style={{ padding: '8px 12px', background: '#fff', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <button className="btn btn-outline btn-sm" onClick={addRow} style={{ color: 'var(--blue)', borderColor: 'var(--blue)' }}>
               ADD ROW
             </button>
-            <span style={{ float: 'right', marginRight: '160px', fontWeight: 600, fontSize: '12px' }}>TOTAL QTY: {items.reduce((sum, i) => sum + i.quantity, 0)}</span>
+            <span style={{ fontWeight: 600, fontSize: '12px' }}>TOTAL QTY: {items.reduce((sum, i) => sum + (parseFloat(i.quantity) || 0), 0)}</span>
           </div>
         </div>
 
         {/* Footer Actions & Totals */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           
-          <div style={{ flex: 1, minWidth: '300px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div style={{ flex: '1 1 360px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            {/* Weight & Assay Summary (Only filled fields appear on bill) */}
+            <div style={{ background: '#F8F9FA', padding: '14px 16px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '13px', fontWeight: 600, color: '#333', marginBottom: '10px' }}>
+                Weight &amp; Assay Details <span style={{ fontWeight: 400, color: '#888', fontSize: '11px' }}>(Optional — only filled fields appear on bill)</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', alignItems: 'end' }}>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontSize: '11px' }}>Weight of Article Received</label>
+                  <input type="text" placeholder="e.g. 27.560 gm" value={weightReceived} onChange={e => setWeightReceived(e.target.value)} style={{ width: '100%' }} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontSize: '11px' }}>Weight of Article Delivered</label>
+                  <input type="text" placeholder="e.g. 27.060 gm" value={weightDelivered} onChange={e => setWeightDelivered(e.target.value)} style={{ width: '100%' }} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontSize: '11px' }}>Weight of Residue Sample &amp; Cornet</label>
+                  <input type="text" placeholder="e.g. 0.396 mgs" value={weightResidue} onChange={e => setWeightResidue(e.target.value)} style={{ width: '100%' }} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontSize: '11px' }}>Weight of Wastage</label>
+                  <input type="text" placeholder="e.g. 104 mgs" value={weightWastage} onChange={e => setWeightWastage(e.target.value)} style={{ width: '100%' }} />
+                </div>
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label style={{ fontSize: '11px' }}>Total Weight Returned</label>
+                  <input type="text" placeholder="e.g. 27.456 gm" value={weightReturned} onChange={e => setWeightReturned(e.target.value)} style={{ width: '100%' }} />
+                </div>
+              </div>
+            </div>
+
             <div className="form-group">
               <label style={{ color: '#666', fontWeight: 500 }}>Description / Remarks</label>
               <textarea 
@@ -468,7 +604,7 @@ export default function CreateInvoice({ onBack }) {
             </div>
           </div>
           
-          <div style={{ width: '350px', background: '#F8F9FA', padding: '16px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+          <div style={{ flex: '0 1 360px', minWidth: '300px', background: '#F8F9FA', padding: '16px', borderRadius: '8px', border: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '13px' }}>
               <span style={{ color: '#666' }}>Subtotal</span>
               <span>₹ {totals.subtotal.toFixed(2)}</span>
@@ -477,16 +613,61 @@ export default function CreateInvoice({ onBack }) {
               <span style={{ color: '#666' }}>Discount</span>
               <span>- ₹ {totals.total_discount.toFixed(2)}</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '13px' }}>
-              <span style={{ color: '#666' }}>Tax</span>
-              <span>+ ₹ {totals.total_tax.toFixed(2)}</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', gap: '8px' }}>
+              <span style={{ color: '#666' }}>SGST (%)</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0"
+                  value={sgstPct}
+                  onChange={e => setSgstPct(e.target.value)}
+                  style={{ width: '64px', textAlign: 'right', padding: '3px 6px', border: '1px solid var(--border)', borderRadius: '4px', background: '#fff' }}
+                />
+                <span style={{ minWidth: '75px', textAlign: 'right' }}>+ ₹ {totals.sgst.toFixed(2)}</span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px', gap: '8px' }}>
+              <span style={{ color: '#666' }}>CGST (%)</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0"
+                  value={cgstPct}
+                  onChange={e => setCgstPct(e.target.value)}
+                  style={{ width: '64px', textAlign: 'right', padding: '3px 6px', border: '1px solid var(--border)', borderRadius: '4px', background: '#fff' }}
+                />
+                <span style={{ minWidth: '75px', textAlign: 'right' }}>+ ₹ {totals.cgst.toFixed(2)}</span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', fontSize: '13px', gap: '8px' }}>
+              <span style={{ color: '#666' }}>IGST (%)</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0"
+                  value={igstPct}
+                  onChange={e => setIgstPct(e.target.value)}
+                  style={{ width: '64px', textAlign: 'right', padding: '3px 6px', border: '1px solid var(--border)', borderRadius: '4px', background: '#fff' }}
+                />
+                <span style={{ minWidth: '75px', textAlign: 'right' }}>+ ₹ {totals.igst.toFixed(2)}</span>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '13px' }}>
+              <span style={{ color: '#666' }}>Incidental Charges</span>
+              <input type="number" step="0.01" placeholder="0" value={incidentalCharges} onChange={e => setIncidentalCharges(e.target.value)} style={{ width: '80px', textAlign: 'right', padding: '2px 6px' }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', fontSize: '13px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#666' }}>
-                <input type="checkbox" checked={roundOff !== 0} onChange={e => setRoundOff(e.target.checked ? (Math.round(totals.subtotal - totals.total_discount + totals.total_tax) - (totals.subtotal - totals.total_discount + totals.total_tax)).toFixed(2) : 0)} />
+                <input type="checkbox" checked={roundOff !== '' && parseFloat(roundOff) !== 0} onChange={e => setRoundOff(e.target.checked ? (Math.round(totals.subtotal - totals.total_discount + totals.total_tax + parseFloat(incidentalCharges || 0)) - (totals.subtotal - totals.total_discount + totals.total_tax + parseFloat(incidentalCharges || 0))).toFixed(2) : '')} />
                 Round Off
               </label>
-              <input type="number" step="0.01" value={roundOff} onChange={e => setRoundOff(e.target.value)} style={{ width: '60px', textAlign: 'right', padding: '2px 4px' }} />
+              <input type="number" step="0.01" placeholder="0" value={roundOff} onChange={e => setRoundOff(e.target.value)} style={{ width: '80px', textAlign: 'right', padding: '2px 6px' }} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px dashed var(--border)', paddingTop: '12px', fontSize: '18px', fontWeight: 700 }}>
               <span>Total</span>
