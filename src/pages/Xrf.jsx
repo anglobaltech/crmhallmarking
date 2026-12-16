@@ -143,7 +143,7 @@ export default function Xrf({ setPage, globalEdit, setGlobalEdit }) {
   const editArticle = (index) => {
     const art = articles[index];
     
-    const standardTypes = ['Ring', 'Necklace', 'Bangle', 'Earrings', 'Bracelet', 'Pendant', 'Chain', 'Anklet'];
+    const standardTypes = ['Ring', 'Necklace', 'Bangle', 'Earring', 'Bracelet', 'Pendant', 'Chain', 'Anklet'];
     if (standardTypes.includes(art.articleType)) {
       setArticleType(art.articleType);
       setOtherArticleType('');
@@ -333,7 +333,7 @@ export default function Xrf({ setPage, globalEdit, setGlobalEdit }) {
                 <select value={articleType} onChange={e => setArticleType(e.target.value)}>
                   <option value="">Select Type</option>
                   <option>Ring</option><option>Necklace</option>
-                  <option>Bangle</option><option>Earrings</option><option>Bracelet</option>
+                  <option>Bangle</option><option>Earring</option><option>Bracelet</option>
                   <option>Pendant</option><option>Chain</option><option>Anklet</option><option>Other</option>
                 </select>
               </div>

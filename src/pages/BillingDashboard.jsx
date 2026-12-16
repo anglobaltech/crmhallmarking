@@ -35,22 +35,38 @@ export default function BillingDashboard({ userContext }) {
     }
   }, [shouldPrint, printInvoice]);
 
-  // Filters
-  const [dateFrom, setDateFrom] = useState(new Date().toISOString().split('T')[0]);
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0]);
+  const toLocalDateStr = (d) => {
+    if (!d) return '';
+    if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    const parsed = new Date(d);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return parsed.toLocaleDateString('en-CA');
+  };
+
+  // Filters (default empty so all recent bills show immediately; user can filter by Today / Month / custom range)
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+
+  const applyDatePreset = (preset) => {
+    const now = new Date();
+    const todayStr = now.toLocaleDateString('en-CA');
+    if (preset === 'today') {
+      setDateFrom(todayStr);
+      setDateTo(todayStr);
+    } else if (preset === 'month') {
+      const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toLocaleDateString('en-CA');
+      setDateFrom(firstOfMonth);
+      setDateTo(todayStr);
+    } else {
+      setDateFrom('');
+      setDateTo('');
+    }
+  };
 
   const filteredInvoices = React.useMemo(() => {
     return invoices.filter(inv => {
       // Filter by Date
-      let invDate = '';
-      try {
-        const d = inv.invoice_date || inv.created_at;
-        if (d) {
-          invDate = new Date(d).toISOString().split('T')[0];
-        }
-      } catch (e) {
-        // ignore invalid dates
-      }
+      const invDate = toLocalDateStr(inv.invoice_date || inv.created_at);
       if (invDate && dateFrom && invDate < dateFrom) return false;
       if (invDate && dateTo && invDate > dateTo) return false;
       // Filter by Search Query
@@ -208,10 +224,8 @@ export default function BillingDashboard({ userContext }) {
     filteredInvoices.forEach(inv => {
       const d = inv.invoice_date || inv.created_at;
       if (!d) return;
-      let dateKey = '';
-      try {
-        dateKey = new Date(d).toISOString().split('T')[0];
-      } catch (e) { return; }
+      const dateKey = toLocalDateStr(d);
+      if (!dateKey) return;
       const amt = parseFloat(inv.grand_total) || parseFloat(inv.amount) || 0;
       dailyTotals[dateKey] = (dailyTotals[dateKey] || 0) + amt;
     });
@@ -254,12 +268,39 @@ export default function BillingDashboard({ userContext }) {
         {/* Filters & Summary Cards */}
         <div className="card" style={{ padding: '24px', borderRadius: '12px' }}>
           
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '32px' }}>
-            <div className="no-print" style={{ display: 'flex', alignItems: 'center', background: '#F1F3F5', borderRadius: '4px', padding: '4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '32px', flexWrap: 'wrap' }}>
+            <div className="no-print" style={{ display: 'flex', alignItems: 'center', background: '#F1F3F5', borderRadius: '4px', padding: '4px', flexWrap: 'wrap', gap: '4px' }}>
               <span style={{ fontSize: '12px', padding: '0 8px', color: '#666', fontWeight: 500 }}>Between</span>
               <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} style={{ border: 'none', background: '#fff', padding: '4px 8px', borderRadius: '4px' }} />
               <span style={{ padding: '0 8px', color: '#666' }}>To</span>
               <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} style={{ border: 'none', background: '#fff', padding: '4px 8px', borderRadius: '4px' }} />
+            </div>
+
+            <div className="no-print" style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => applyDatePreset('all')}
+                style={{ padding: '4px 10px', fontSize: '12px', background: !dateFrom && !dateTo ? '#1e293b' : '#fff', color: !dateFrom && !dateTo ? '#fff' : '#333' }}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => applyDatePreset('today')}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => applyDatePreset('month')}
+                style={{ padding: '4px 10px', fontSize: '12px' }}
+              >
+                This Month
+              </button>
             </div>
 
             <div className="no-print" style={{ marginLeft: 'auto', display: 'flex', gap: '16px' }}>

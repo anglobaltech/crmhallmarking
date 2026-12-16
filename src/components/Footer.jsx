@@ -2,7 +2,7 @@ import React from 'react';
 
 export default function Footer() {
   return (
-    <div style={{
+    <div className="no-print" style={{
       marginTop: '20px',
       padding: '16px 20px',
       textAlign: 'center',

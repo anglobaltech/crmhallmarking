@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 120" width="180" height="120">
+  <!-- Outer Blue Triangle -->
+  <path d="M90 8 L168 96 L12 96 Z" fill="#1B5E9A" stroke="#134573" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Inner White Triangle -->
+  <path d="M90 32 L134 86 L46 86 Z" fill="#FFFFFF"/>
+  <!-- Inner BIS Dot / Mark -->
+  <circle cx="90" cy="67" r="9" fill="#C62828"/>
+  <!-- Bottom Banner -->
+  <rect x="12" y="96" width="156" height="18" rx="2" fill="#1B5E9A"/>
+  <text x="90" y="109" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF" letter-spacing="0.4">मानकः पथप्रदर्शकः</text>
+</svg>
+
